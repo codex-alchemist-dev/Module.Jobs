@@ -1,4 +1,4 @@
-namespace Module.Jobs;
+namespace Cdax.Jobs;
 
 /// <summary>
 /// Claims due jobs and runs their handlers (doc 03, "Background jobs"). <see cref="PollOnceAsync"/> does one pass;

@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
-namespace Module.Jobs.DependencyInjection;
+namespace Cdax.Jobs.DependencyInjection;
 
 public static class JobsServiceCollectionExtensions
 {

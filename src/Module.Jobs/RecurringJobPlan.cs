@@ -1,4 +1,4 @@
-namespace Module.Jobs;
+namespace Cdax.Jobs;
 
 /// <summary>
 /// The pure part of the recurring-job seam: which bucket a moment falls in, and the job that bucket adds. No database here, so

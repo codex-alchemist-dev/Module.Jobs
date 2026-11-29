@@ -1,4 +1,4 @@
-namespace Module.Jobs;
+namespace Cdax.Jobs;
 
 /// <summary>
 /// A job the poller enqueues on a fixed cadence (doc 03, "Background jobs"). Registering one is how a component schedules a

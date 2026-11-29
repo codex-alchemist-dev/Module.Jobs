@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pgtest
+          POSTGRES_DB: module_jobs_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MODULE_JOBS_TEST_PG: Host=localhost;Database=module_jobs_test;Username=postgres;Password=pgtest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build (Release, warnings as errors)
+        run: dotnet build Module.Jobs.slnx -c Release
+
+      - name: Format check
+        run: dotnet format Module.Jobs.slnx --verify-no-changes
+
+      - name: Test
+        run: dotnet test Module.Jobs.slnx -c Release --no-build

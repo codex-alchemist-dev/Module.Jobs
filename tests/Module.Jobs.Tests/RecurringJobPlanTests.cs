@@ -1,6 +1,6 @@
-using Module.Jobs;
+using Cdax.Jobs;
 
-namespace Module.Jobs.Tests;
+namespace Cdax.Jobs.Tests;
 
 /// <summary>The bucket rules behind the recurring-job seam (doc 03, Background jobs). Pure: no database.</summary>
 public sealed class RecurringJobPlanTests

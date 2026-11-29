@@ -1,10 +1,10 @@
 using System.Threading.Channels;
+using Cdax.Jobs;
+using Cdax.Jobs.Postgres;
 using Microsoft.Extensions.Time.Testing;
-using Module.Jobs;
-using Module.Jobs.Postgres;
 
 
-namespace Module.Jobs.Postgres.Tests;
+namespace Cdax.Jobs.Postgres.Tests;
 
 public sealed class JobPollerTests(JobDb db) : IClassFixture<JobDb>
 {

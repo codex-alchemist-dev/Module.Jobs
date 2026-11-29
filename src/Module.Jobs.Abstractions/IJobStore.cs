@@ -1,7 +1,7 @@
-namespace Module.Jobs;
+namespace Cdax.Jobs;
 
 /// <summary>
-/// Durable job queue storage. A provider (for example <c>Module.Jobs.Postgres</c>) implements it. Every lease and due time is
+/// Durable job queue storage. A provider (for example <c>Cdax.Jobs.Postgres</c>) implements it. Every lease and due time is
 /// judged by the store's own clock, so pollers on different hosts agree on when a job is due.
 /// </summary>
 public interface IJobStore

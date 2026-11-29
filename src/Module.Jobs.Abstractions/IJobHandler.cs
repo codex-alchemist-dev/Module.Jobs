@@ -1,4 +1,4 @@
-namespace Module.Jobs;
+namespace Cdax.Jobs;
 
 /// <summary>Runs one kind of background job. Handlers must be idempotent: a job whose lease expired is run again.</summary>
 public interface IJobHandler
