@@ -1,6 +1,6 @@
-using Module.Jobs;
+using Cdax.Jobs;
 
-namespace Module.Jobs.Tests;
+namespace Cdax.Jobs.Tests;
 
 public sealed class JobBackoffTests
 {

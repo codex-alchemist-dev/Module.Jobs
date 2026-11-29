@@ -1,7 +1,7 @@
+using Cdax.Jobs;
 using Microsoft.Extensions.Time.Testing;
-using Module.Jobs;
 
-namespace Module.Jobs.Tests;
+namespace Cdax.Jobs.Tests;
 
 public sealed class JobPollerInMemoryTests
 {

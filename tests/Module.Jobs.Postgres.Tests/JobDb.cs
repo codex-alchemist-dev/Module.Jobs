@@ -1,8 +1,8 @@
-using Module.Jobs.Postgres;
+using Cdax.Jobs.Postgres;
 
 using Npgsql;
 
-namespace Module.Jobs.Postgres.Tests;
+namespace Cdax.Jobs.Postgres.Tests;
 
 /// <summary>
 /// A PostgreSQL database with the job table applied. Set <c>MODULE_JOBS_TEST_PG</c> to a connection string; without it every
@@ -28,7 +28,7 @@ public sealed class JobDb : IAsyncLifetime
         await reset.ExecuteNonQueryAsync();
         var assembly = typeof(PostgresJobStore).Assembly;
         await using var stream = assembly.GetManifestResourceStream("0001_job.sql")
-            ?? throw new InvalidOperationException("The job table migration is not embedded in Module.Jobs.Postgres.");
+            ?? throw new InvalidOperationException("The job table migration is not embedded in Cdax.Jobs.Postgres.");
         using var reader = new StreamReader(stream);
         await using var cmd = _dataSource.CreateCommand(await reader.ReadToEndAsync());
         await cmd.ExecuteNonQueryAsync();

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using Module.Jobs;
+using Cdax.Jobs;
 
-namespace Module.Jobs.Tests;
+namespace Cdax.Jobs.Tests;
 
 /// <summary>An in-memory <see cref="IJobStore"/> with queue, lease and dedupe rules close to the Postgres store.</summary>
 public sealed class FakeJobStore : IJobStore

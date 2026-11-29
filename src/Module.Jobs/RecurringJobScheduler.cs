@@ -1,4 +1,4 @@
-namespace Module.Jobs;
+namespace Cdax.Jobs;
 
 /// <summary>
 /// Adds each registered recurring job's bucket to the job queue. Called by <see cref="JobPoller"/> before every poll, so the

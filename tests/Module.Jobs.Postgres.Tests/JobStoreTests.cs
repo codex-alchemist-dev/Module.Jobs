@@ -1,10 +1,10 @@
 using System.Text.Json;
-using Module.Jobs;
-using Module.Jobs.Postgres;
+using Cdax.Jobs;
+using Cdax.Jobs.Postgres;
 
 using Npgsql;
 
-namespace Module.Jobs.Postgres.Tests;
+namespace Cdax.Jobs.Postgres.Tests;
 
 public sealed class JobStoreTests(JobDb db) : IClassFixture<JobDb>
 {

@@ -1,4 +1,4 @@
-namespace Module.Jobs;
+namespace Cdax.Jobs;
 
 /// <summary>Poller timing and retry limits. Operator settings for these are registered with the settings registry (doc 03).</summary>
 public sealed record JobPollerOptions

@@ -1,9 +1,9 @@
-using Module.Jobs;
+using Cdax.Jobs;
 
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Module.Jobs.Postgres;
+namespace Cdax.Jobs.Postgres;
 
 
 /// <summary>SQL-first access to the <c>job</c> table (doc 03). Every lease and due time is compared with database <c>now()</c>.</summary>
