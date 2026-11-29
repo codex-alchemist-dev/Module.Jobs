@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Module.Jobs.Abstractions\Module.Jobs.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

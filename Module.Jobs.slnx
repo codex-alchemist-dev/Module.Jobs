@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Module.Jobs.Abstractions/Module.Jobs.Abstractions.csproj" />
+    <Project Path="src/Module.Jobs/Module.Jobs.csproj" />
+    <Project Path="src/Module.Jobs.DependencyInjection/Module.Jobs.DependencyInjection.csproj" />
+    <Project Path="src/Module.Jobs.Postgres/Module.Jobs.Postgres.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Module.Jobs.Tests/Module.Jobs.Tests.csproj" />
+    <Project Path="tests/Module.Jobs.Postgres.Tests/Module.Jobs.Postgres.Tests.csproj" />
+  </Folder>
+</Solution>
