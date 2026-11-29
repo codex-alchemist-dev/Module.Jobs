@@ -43,14 +43,18 @@ jobs:
       - name: Format check
         run: dotnet format Module.Jobs.slnx --verify-no-changes
 
-      - name: Test
-        run: dotnet test Module.Jobs.slnx -c Release --no-build
+      # The Postgres tests share one database, so each target framework runs in turn. Running both at once makes
+      # one run's drain delete the other's jobs.
+      - name: Test (net11)
+        run: dotnet test Module.Jobs.slnx -c Release --no-build -f net11.0
+
+      - name: Test (net10 LTS)
+        run: dotnet test Module.Jobs.slnx -c Release --no-build -f net10.0
 
   # Day-zero advisory (owner, 2026-11-29): net12 preview is built and tested when a preview SDK is available.
   # It never blocks a merge. global.json pins the stable SDK, so it is removed for this leg only.
   net12-preview-advisory:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,12 +62,16 @@ jobs:
           persist-credentials: false
 
       - name: Set up .NET 12 preview
+        id: net12
+        continue-on-error: true
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 12.0.x
           dotnet-quality: preview
 
+      # No preview SDK published yet: the leg is skipped, not failed.
       - name: Build and test on net12 (advisory)
+        if: steps.net12.outcome == 'success'
         run: |
           rm global.json
           dotnet build Module.Jobs.slnx -c Release -p:TargetFrameworks=net12.0
