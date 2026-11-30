@@ -52,6 +52,50 @@ public sealed class JobStoreTests(JobDb db) : IClassFixture<JobDb>
     }
 
     [Fact]
+    public async Task A_job_enqueued_in_a_transaction_appears_only_after_commit()
+    {
+        SkipWithoutDatabase();
+        await DrainAsync();
+        await using var conn = await db.DataSource.OpenConnectionAsync(Ct);
+        await using var tx = await conn.BeginTransactionAsync(Ct);
+        var id = await Store.EnqueueAsync(tx, "tx-demo", "{}", ct: Ct);
+
+        Assert.NotNull(id);
+        Assert.Empty(await Store.ClaimDueAsync("owner-a", TimeSpan.FromMinutes(1), 10, Ct));
+        await tx.CommitAsync(Ct);
+        var job = Assert.Single(await Store.ClaimDueAsync("owner-a", TimeSpan.FromMinutes(1), 10, Ct));
+        Assert.Equal(id, job.Id);
+    }
+
+    [Fact]
+    public async Task A_job_enqueued_in_a_rolled_back_transaction_never_exists()
+    {
+        SkipWithoutDatabase();
+        await DrainAsync();
+        await using var conn = await db.DataSource.OpenConnectionAsync(Ct);
+        await using (var tx = await conn.BeginTransactionAsync(Ct))
+        {
+            Assert.NotNull(await Store.EnqueueAsync(tx, "tx-gone", "{}", dedupeKey: "tx-key", ct: Ct));
+            await tx.RollbackAsync(Ct);
+        }
+
+        Assert.Empty(await Store.ClaimDueAsync("owner-a", TimeSpan.FromMinutes(1), 10, Ct));
+        Assert.NotNull(await Store.EnqueueAsync("tx-gone", "{}", dedupeKey: "tx-key", ct: Ct));
+    }
+
+    [Fact]
+    public async Task A_repeated_dedupe_key_in_a_transaction_returns_null()
+    {
+        SkipWithoutDatabase();
+        await DrainAsync();
+        await using var conn = await db.DataSource.OpenConnectionAsync(Ct);
+        await using var tx = await conn.BeginTransactionAsync(Ct);
+        Assert.NotNull(await Store.EnqueueAsync(tx, "tx-dup", "{}", dedupeKey: "dup-key", ct: Ct));
+        Assert.Null(await Store.EnqueueAsync(tx, "tx-dup", "{}", dedupeKey: "dup-key", ct: Ct));
+        await tx.CommitAsync(Ct);
+    }
+
+    [Fact]
     public async Task A_repeated_dedupe_key_is_ignored_and_the_first_job_wins()
     {
         SkipWithoutDatabase();
