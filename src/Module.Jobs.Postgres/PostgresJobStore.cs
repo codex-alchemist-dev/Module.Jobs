@@ -7,7 +7,7 @@ namespace Cdax.Jobs.Postgres;
 
 
 /// <summary>SQL-first access to the <c>job</c> table (doc 03). Every lease and due time is compared with database <c>now()</c>.</summary>
-public sealed class PostgresJobStore(NpgsqlDataSource dataSource) : IJobStore
+public sealed class PostgresJobStore(NpgsqlDataSource dataSource) : IJobStore, ITransactionalJobStore<NpgsqlTransaction>
 {
     private const int _maxErrorLength = 2000;
 
@@ -70,6 +70,28 @@ public sealed class PostgresJobStore(NpgsqlDataSource dataSource) : IJobStore
         string kind, string payloadJson, DateTimeOffset? runAt = null, string? dedupeKey = null, CancellationToken ct = default)
     {
         await using var cmd = dataSource.CreateCommand(_enqueueSql);
+        cmd.Parameters.AddWithValue("kind", kind);
+        cmd.Parameters.AddWithValue("dedupe_key", (object?)dedupeKey ?? DBNull.Value);
+        cmd.Parameters.Add(new NpgsqlParameter<DateTimeOffset?>("run_at", runAt));
+        cmd.Parameters.AddWithValue("payload", payloadJson);
+        var id = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return id is null or DBNull ? null : (long)id;
+    }
+
+    /// <summary>
+    /// Enqueues a job on the caller's <paramref name="transaction"/>, so it exists only if the caller's own writes commit.
+    /// Returns the job id, or null when <paramref name="dedupeKey"/> already exists.
+    /// </summary>
+    public async Task<long?> EnqueueAsync(
+        NpgsqlTransaction transaction, string kind, string payloadJson, DateTimeOffset? runAt = null, string? dedupeKey = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        if (transaction.Connection is null)
+        {
+            throw new InvalidOperationException("The transaction is already completed.");
+        }
+
+        await using var cmd = new NpgsqlCommand(_enqueueSql, transaction.Connection, transaction);
         cmd.Parameters.AddWithValue("kind", kind);
         cmd.Parameters.AddWithValue("dedupe_key", (object?)dedupeKey ?? DBNull.Value);
         cmd.Parameters.Add(new NpgsqlParameter<DateTimeOffset?>("run_at", runAt));
