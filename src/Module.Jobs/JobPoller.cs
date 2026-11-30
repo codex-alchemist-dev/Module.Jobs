@@ -11,14 +11,17 @@ public sealed class JobPoller
     private readonly Dictionary<string, IJobHandler> _handlers;
     private readonly TimeProvider _time;
     private readonly RecurringJobScheduler? _recurring;
+    private readonly IJobClaimGate[] _gates;
 
     public JobPoller(
         IJobStore store,
         IEnumerable<IJobHandler> handlers,
         TimeProvider time,
         JobPollerOptions? options = null,
-        RecurringJobScheduler? recurring = null)
+        RecurringJobScheduler? recurring = null,
+        IEnumerable<IJobClaimGate>? claimGates = null)
     {
+        _gates = claimGates is null ? [] : [.. claimGates];
         _store = store;
         _time = time;
         _recurring = recurring;
@@ -50,7 +53,7 @@ public sealed class JobPoller
     /// <summary>
     /// Runs one pass: fails exhausted leases, then claims and runs due jobs one at a time, up to <see cref="JobPollerOptions.BatchSize"/>.
     /// Jobs run one after another, so each is claimed only when it can start: a lease never ticks away while earlier jobs run.
-    /// Returns the number claimed.
+    /// Returns the number claimed; when an <see cref="IJobClaimGate"/> denies, nothing is claimed and the result is zero.
     /// </summary>
     public async Task<int> PollOnceAsync(CancellationToken ct = default)
     {
@@ -58,6 +61,12 @@ public sealed class JobPoller
             await _recurring.EnqueueDueAsync(_time.GetUtcNow(), ct).ConfigureAwait(false);
 
         await _store.FailExhaustedAsync(Options.MaxAttempts, ct).ConfigureAwait(false);
+        foreach (var gate in _gates)
+        {
+            if (!await gate.MayClaimAsync(ct).ConfigureAwait(false))
+                return 0;
+        }
+
         // A job that failed and is due again at once is left for the next poll, as when the whole batch was claimed up front.
         var ran = new List<long>();
         while (ran.Count < Options.BatchSize)
