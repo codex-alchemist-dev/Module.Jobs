@@ -1,0 +1,17 @@
+# Keeps the SHA-pinned GitHub Actions in .github/workflows current. Every action is pinned to a
+# full commit SHA with the version in a trailing comment, matching codex-alchemist-dev/Bazaar;
+# Dependabot updates the SHA and the comment together. Weekly, grouped to cut PR noise.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Etc/UTC
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"
