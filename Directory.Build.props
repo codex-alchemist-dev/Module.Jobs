@@ -12,6 +12,7 @@
     <Copyright>Copyright (c) 2026 The Bazaar Authors</Copyright>
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
     <TargetFrameworks>net11.0</TargetFrameworks>
+    <TargetFrameworks Condition="'$(IncludeNet12)' == 'true'">net11.0;net12.0</TargetFrameworks>
     <!-- CA1716: the owner-chosen namespace root "Module" is a language keyword name; accepted repo-wide. -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
   </PropertyGroup>
