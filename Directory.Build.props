@@ -11,7 +11,7 @@
     <Authors>The Bazaar Authors</Authors>
     <Copyright>Copyright (c) 2026 The Bazaar Authors</Copyright>
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>net11.0</TargetFrameworks>
     <!-- CA1716: the owner-chosen namespace root "Module" is a language keyword name; accepted repo-wide. -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
   </PropertyGroup>
