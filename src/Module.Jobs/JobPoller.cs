@@ -38,6 +38,12 @@ public sealed class JobPoller
     /// <summary>This poller's lease owner. Each poller instance gets its own, so a restarted host never reclaims its old leases.</summary>
     public string Owner { get; } = Guid.CreateVersion7().ToString();
 
+    /// <summary>When the last poll finished without a failure outside a job, or null before the first good poll.</summary>
+    public DateTimeOffset? LastGoodPollAt { get; private set; }
+
+    /// <summary>Polls in a row that failed outside a job. Zero after a good poll.</summary>
+    public int ConsecutivePollFailures { get; private set; }
+
     /// <summary>The message from the last poll that failed outside a job (for example, the database was unreachable). Null after a good poll.</summary>
     public string? LastPollError { get; private set; }
 
@@ -79,6 +85,8 @@ public sealed class JobPoller
             {
                 await PollOnceAsync(ct).ConfigureAwait(false);
                 LastPollError = null;
+                ConsecutivePollFailures = 0;
+                LastGoodPollAt = _time.GetUtcNow();
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -87,6 +95,7 @@ public sealed class JobPoller
             catch (Exception ex)
             {
                 LastPollError = ex.Message;
+                ConsecutivePollFailures++;
             }
 
             try
@@ -98,6 +107,24 @@ public sealed class JobPoller
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// A read of the poller's own state, with no I/O, for a health contract (it never reads the database, so it is safe on a liveness
+    /// budget). A poller is <see cref="JobsPollerState.Stalled"/> when no good poll has finished within three poll intervals.
+    /// </summary>
+    public JobsPollerReading ReadHealth()
+    {
+        DateTimeOffset now = _time.GetUtcNow();
+        JobsPollerState state;
+        if (ConsecutivePollFailures > 0)
+            state = JobsPollerState.Failing;
+        else if (LastGoodPollAt is not { } last)
+            state = JobsPollerState.NotPolledYet;
+        else
+            state = now - last > Options.PollInterval * 3 ? JobsPollerState.Stalled : JobsPollerState.Polling;
+
+        return new JobsPollerReading(state, LastGoodPollAt, ConsecutivePollFailures);
     }
 
     private async Task RunOneAsync(JobRecord job, CancellationToken ct)
