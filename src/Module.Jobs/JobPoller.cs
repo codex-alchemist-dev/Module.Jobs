@@ -75,6 +75,14 @@ public sealed class JobPoller
             if (claimed.Count == 0)
                 break;
             ran.Add(claimed[0].Id);
+            if (ct.IsCancellationRequested)
+            {
+                // The host stopped between the claim and the handler: give the job back rather than let it sit out its lease
+                // and lose an attempt. A job whose handler is running keeps its lease, as a handler stopped mid-way may be half done.
+                await ReleaseUnstartedAsync(claimed[0].Id).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+            }
+
             await RunOneAsync(claimed[0], ct).ConfigureAwait(false);
         }
 
@@ -134,6 +142,19 @@ public sealed class JobPoller
             state = now - last > Options.PollInterval * 3 ? JobsPollerState.Stalled : JobsPollerState.Polling;
 
         return new JobsPollerReading(state, LastGoodPollAt, ConsecutivePollFailures);
+    }
+
+    private async Task ReleaseUnstartedAsync(long id)
+    {
+        try
+        {
+            await _store.ReleaseUnstartedAsync(Owner, [id], CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Best effort: if the store is unreachable the lease simply runs out and the job is reclaimed.
+            LastPollError = $"releasing unstarted job {id} failed: {ex.Message}";
+        }
     }
 
     private async Task RunOneAsync(JobRecord job, CancellationToken ct)

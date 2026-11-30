@@ -57,4 +57,8 @@ var plan = RecurringJobPlan.Plan(nightly, DateTimeOffset.UtcNow);
 Job states: a claimed job holds a lease and counts one attempt. `FailAsync` re-queues it after `retryDelay` until
 `maxAttempts`, then fails it for good. `FailExhaustedAsync` fails jobs whose leases expired after their last attempt.
 
+When the host stops after a job was claimed but before its handler started, the poller calls
+`IJobStore.ReleaseUnstartedAsync`: the job is queued again at once and the claim does not count as an attempt. A job whose
+handler is running keeps its lease. The interface member has a default (releases nothing), so existing stores still compile.
+
 Licence: AGPL-3.0-only. Copyright The Bazaar Authors.

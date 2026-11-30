@@ -24,6 +24,13 @@ public interface IJobStore
     /// <summary>Records a failed attempt: queued again after <paramref name="retryDelay"/>, or failed once attempts reach <paramref name="maxAttempts"/>.</summary>
     Task<bool> FailAsync(long id, string owner, int maxAttempts, TimeSpan retryDelay, string errorMessage, CancellationToken ct = default);
 
+    /// <summary>
+    /// Gives back jobs <paramref name="owner"/> claimed but never started (the host is stopping): they are queued again at once and the
+    /// claim does not count as an attempt. Jobs the owner no longer holds are left alone. Returns how many were released. The default
+    /// releases nothing, so a store written before this member existed keeps its old behaviour (the lease just runs out).
+    /// </summary>
+    Task<int> ReleaseUnstartedAsync(string owner, IReadOnlyCollection<long> ids, CancellationToken ct = default) => Task.FromResult(0);
+
     /// <summary>Reads one job, or null when it does not exist.</summary>
     Task<JobState?> GetAsync(long id, CancellationToken ct = default);
 }

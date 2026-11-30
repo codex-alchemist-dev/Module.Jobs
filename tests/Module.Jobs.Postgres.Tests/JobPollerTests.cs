@@ -275,4 +275,28 @@ public sealed class JobPollerTests(JobDb db) : IClassFixture<JobDb>
         Assert.True(cancelled);
         Assert.Equal("running", (await Store.GetAsync(id, Ct))!.State);
     }
+
+    [Fact]
+    public async Task A_stop_while_a_handler_runs_keeps_that_lease_and_a_stop_before_it_starts_gives_the_job_back()
+    {
+        SkipWithoutDatabase();
+        await DrainAsync();
+        var kind = "stop-" + Guid.NewGuid().ToString("N");
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var handler = new Handler(kind, async (_, ct) =>
+        {
+            await cts.CancelAsync();
+            ct.ThrowIfCancellationRequested();
+        });
+        var poller = new JobPoller(Store, [handler], new FakeTimeProvider());
+        var first = (await Store.EnqueueAsync(kind, "{}", ct: Ct))!.Value;
+        var second = (await Store.EnqueueAsync(kind, "{}", ct: Ct))!.Value;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => poller.PollOnceAsync(cts.Token));
+
+        Assert.Single(handler.Seen);
+        Assert.Equal("running", (await Store.GetAsync(first, Ct))!.State);
+        var untouched = (await Store.GetAsync(second, Ct))!;
+        Assert.Equal(("queued", 0), (untouched.State, untouched.Attempts));
+    }
 }

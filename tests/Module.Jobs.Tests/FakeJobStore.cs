@@ -77,6 +77,22 @@ public sealed class FakeJobStore : IJobStore
         return Task.FromResult(true);
     }
 
+    public Task<int> ReleaseUnstartedAsync(string owner, IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        var n = 0;
+        foreach (var id in ids)
+        {
+            if (!_rows.TryGetValue(id, out var r) || r.State != "running" || r.LeaseOwner != owner)
+                continue;
+            r.State = "queued";
+            r.LeaseOwner = null;
+            r.Attempts = Math.Max(r.Attempts - 1, 0);
+            n++;
+        }
+
+        return Task.FromResult(n);
+    }
+
     public Task<JobState?> GetAsync(long id, CancellationToken ct = default) =>
         Task.FromResult(_rows.TryGetValue(id, out var r)
             ? new JobState(r.State, r.Attempts, r.LeaseOwner, r.LastError, r.RunAt)
