@@ -51,8 +51,8 @@ public sealed class JobPoller
     public string? LastPollError { get; private set; }
 
     /// <summary>
-    /// Runs one pass: fails exhausted leases, then claims and runs due jobs one at a time, up to <see cref="JobPollerOptions.BatchSize"/>.
-    /// Jobs run one after another, so each is claimed only when it can start: a lease never ticks away while earlier jobs run.
+    /// Runs one pass: fails exhausted leases, then claims and runs due jobs, up to <see cref="JobPollerOptions.BatchSize"/> in all and
+    /// <see cref="JobPollerOptions.Concurrency"/> at once. Each job is claimed only when a slot is free, so a lease never ticks away while work ahead of it runs.
     /// Returns the number claimed; when an <see cref="IJobClaimGate"/> denies, nothing is claimed and the result is zero.
     /// </summary>
     public async Task<int> PollOnceAsync(CancellationToken ct = default)
@@ -67,26 +67,67 @@ public sealed class JobPoller
                 return 0;
         }
 
+        // Claims stay sequential, so no two claims race. Each claimed job waits for a free slot before it is claimed, so a lease
+        // never ticks away while work ahead of it runs. With Concurrency 1 this is the one-at-a-time pass.
         // A job that failed and is due again at once is left for the next poll, as when the whole batch was claimed up front.
         var ran = new List<long>();
-        while (ran.Count < Options.BatchSize)
+        var slots = new SemaphoreSlim(Options.Concurrency, Options.Concurrency);
+        var running = new List<Task>();
+        try
         {
-            var claimed = await _store.ClaimDueAsync(Owner, Options.LeaseDuration, 1, ran, ct).ConfigureAwait(false);
-            if (claimed.Count == 0)
-                break;
-            ran.Add(claimed[0].Id);
-            if (ct.IsCancellationRequested)
+            while (true)
             {
-                // The host stopped between the claim and the handler: give the job back rather than let it sit out its lease
-                // and lose an attempt. A job whose handler is running keeps its lease, as a handler stopped mid-way may be half done.
-                await ReleaseUnstartedAsync(claimed[0].Id).ConfigureAwait(false);
-                ct.ThrowIfCancellationRequested();
-            }
+                await slots.WaitAsync(ct).ConfigureAwait(false);
+                long[] excluded;
+                lock (ran)
+                {
+                    if (ran.Count >= Options.BatchSize)
+                    {
+                        slots.Release();
+                        break;
+                    }
 
-            await RunOneAsync(claimed[0], ct).ConfigureAwait(false);
+                    excluded = [.. ran];
+                }
+
+                var claimed = await _store.ClaimDueAsync(Owner, Options.LeaseDuration, 1, excluded, ct).ConfigureAwait(false);
+                if (claimed.Count == 0)
+                {
+                    slots.Release();
+                    break;
+                }
+
+                lock (ran) ran.Add(claimed[0].Id);
+                if (ct.IsCancellationRequested)
+                {
+                    // The host stopped between the claim and the handler: give the job back rather than let it sit out its lease
+                    // and lose an attempt. A job whose handler is running keeps its lease, as a handler stopped mid-way may be half done.
+                    slots.Release();
+                    await ReleaseUnstartedAsync(claimed[0].Id).ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
+                }
+
+                running.Add(RunInSlotAsync(claimed[0], slots, ct));
+            }
+        }
+        finally
+        {
+            await Task.WhenAll(running).ConfigureAwait(false);
         }
 
         return ran.Count;
+    }
+
+    private async Task RunInSlotAsync(JobRecord job, SemaphoreSlim slots, CancellationToken ct)
+    {
+        try
+        {
+            await RunOneAsync(job, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            slots.Release();
+        }
     }
 
     /// <summary>

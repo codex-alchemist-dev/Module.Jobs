@@ -12,6 +12,9 @@ public sealed record JobPollerOptions
     /// <summary>Most jobs claimed and run in one poll. Each is claimed just before it starts.</summary>
     public int BatchSize { get; init; } = 10;
 
+    /// <summary>Most jobs running at once within one poll. 1 runs them one after another.</summary>
+    public int Concurrency { get; init; } = 1;
+
     /// <summary>Claims allowed per job. A job that fails or loses its lease on the last attempt is marked failed.</summary>
     public int MaxAttempts { get; init; } = 5;
 
@@ -30,6 +33,8 @@ public sealed record JobPollerOptions
             throw new ArgumentOutOfRangeException(nameof(LeaseDuration), LeaseDuration, "Lease duration must be positive.");
         if (BatchSize < 1)
             throw new ArgumentOutOfRangeException(nameof(BatchSize), BatchSize, "Batch size must be at least 1.");
+        if (Concurrency < 1 || Concurrency > 64)
+            throw new ArgumentOutOfRangeException(nameof(Concurrency), Concurrency, "Concurrency must be between 1 and 64.");
         if (MaxAttempts < 1)
             throw new ArgumentOutOfRangeException(nameof(MaxAttempts), MaxAttempts, "Max attempts must be at least 1.");
         if (RetryBaseDelay < TimeSpan.Zero)
