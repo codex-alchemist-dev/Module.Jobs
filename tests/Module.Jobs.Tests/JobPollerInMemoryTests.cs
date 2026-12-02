@@ -73,4 +73,52 @@ public sealed class JobPollerInMemoryTests
         Assert.Equal(0, await scheduler.EnqueueDueAsync(now.AddSeconds(10)));
         Assert.Equal(1, await scheduler.EnqueueDueAsync(now.AddMinutes(1)));
     }
+
+    [Fact]
+    public async Task With_concurrency_jobs_in_one_pass_overlap_and_each_runs_once()
+    {
+        var store = new FakeJobStore();
+        var running = 0;
+        var peak = 0;
+        var ran = 0;
+        var gate = new TaskCompletionSource();
+        var poller = new JobPoller(
+            store,
+            [new Handler("demo", async (_, ct) =>
+            {
+                var now = Interlocked.Increment(ref running);
+                InterlockedMax(ref peak, now);
+                Interlocked.Increment(ref ran);
+                await gate.Task.WaitAsync(ct);
+                Interlocked.Decrement(ref running);
+            })],
+            new FakeTimeProvider(),
+            new JobPollerOptions { Concurrency = 3, BatchSize = 3, PollInterval = TimeSpan.FromMilliseconds(10) });
+        for (var i = 0; i < 3; i++)
+            await store.EnqueueAsync("demo", "{}");
+
+        var pass = poller.PollOnceAsync();
+        await Task.Delay(100);
+        gate.SetResult();
+
+        Assert.Equal(3, await pass);
+        Assert.Equal(3, ran);
+        Assert.Equal(3, peak);
+    }
+
+    private static void InterlockedMax(ref int target, int value)
+    {
+        int seen;
+        do
+        {
+            seen = Volatile.Read(ref target);
+        }
+        while (value > seen && Interlocked.CompareExchange(ref target, value, seen) != seen);
+    }
+
+    [Fact]
+    public void Concurrency_below_one_is_refused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new JobPollerOptions { Concurrency = 0 }.Validate());
+    }
 }
