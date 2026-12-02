@@ -245,4 +245,23 @@ public sealed class JobStoreTests(JobDb db) : IClassFixture<JobDb>
         await Store.CompleteAsync(id, "holder", Ct);
         Assert.False(await Store.ExtendLeaseAsync(id, "holder", TimeSpan.FromMinutes(5), Ct));
     }
+
+    [Fact]
+    public async Task Release_unstarted_requeues_only_jobs_the_owner_still_holds_and_refunds_the_attempt()
+    {
+        SkipWithoutDatabase();
+        await DrainAsync();
+        var mine = (await Store.EnqueueAsync("release", "{}", ct: Ct))!.Value;
+        var theirs = (await Store.EnqueueAsync("release", "{}", ct: Ct))!.Value;
+        Assert.Equal(2, (await Store.ClaimDueAsync("owner-a", TimeSpan.FromMinutes(1), 10, Ct)).Count);
+
+        Assert.Equal(0, await Store.ReleaseUnstartedAsync("owner-b", [mine, theirs], Ct));
+        Assert.Equal(1, await Store.ReleaseUnstartedAsync("owner-a", [mine], Ct));
+        Assert.Equal(0, await Store.ReleaseUnstartedAsync("owner-a", [mine], Ct));
+
+        var released = (await Store.GetAsync(mine, Ct))!;
+        Assert.Equal(("queued", 0), (released.State, released.Attempts));
+        Assert.Equal("running", (await Store.GetAsync(theirs, Ct))!.State);
+        Assert.Equal(mine, Assert.Single(await Store.ClaimDueAsync("owner-c", TimeSpan.FromMinutes(1), 10, Ct)).Id);
+    }
 }

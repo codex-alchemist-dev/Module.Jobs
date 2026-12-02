@@ -44,6 +44,13 @@ public sealed class PostgresJobStore(NpgsqlDataSource dataSource) : IJobStore, I
         RETURNING j.id, j.kind, j.dedupe_key, j.attempts, j.payload::text
         """;
 
+    private const string _releaseSql = """
+        UPDATE job
+        SET state = 'queued', lease_owner = NULL, lease_until = NULL,
+            attempts = GREATEST(attempts - 1, 0), updated_at = now()
+        WHERE id = ANY(@ids) AND state = 'running' AND lease_owner = @owner
+        """;
+
     private const string _completeSql = """
         UPDATE job
         SET state = 'succeeded', lease_owner = NULL, lease_until = NULL, last_error = NULL, updated_at = now()
@@ -161,6 +168,20 @@ public sealed class PostgresJobStore(NpgsqlDataSource dataSource) : IJobStore, I
         cmd.Parameters.AddWithValue("owner", owner);
         cmd.Parameters.AddWithValue("lease_seconds", lease.TotalSeconds);
         return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    /// <summary>
+    /// Gives back jobs <paramref name="owner"/> claimed but never started (the host is stopping): they are queued again at once and the
+    /// claim does not count as an attempt. Jobs the owner no longer holds are left alone. Returns how many were released.
+    /// </summary>
+    public async Task<int> ReleaseUnstartedAsync(string owner, IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0)
+            return 0;
+        await using var cmd = dataSource.CreateCommand(_releaseSql);
+        cmd.Parameters.AddWithValue("owner", owner);
+        cmd.Parameters.AddWithValue("ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint, ids.ToArray());
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>Marks a claimed job succeeded. Returns false when the lease is no longer held by <paramref name="owner"/>.</summary>
