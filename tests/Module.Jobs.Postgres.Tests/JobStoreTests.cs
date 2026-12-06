@@ -264,4 +264,21 @@ public sealed class JobStoreTests(JobDb db) : IClassFixture<JobDb>
         Assert.Equal("running", (await Store.GetAsync(theirs, Ct))!.State);
         Assert.Equal(mine, Assert.Single(await Store.ClaimDueAsync("owner-c", TimeSpan.FromMinutes(1), 10, Ct)).Id);
     }
+
+    [Fact]
+    public async Task A_failure_message_with_a_nul_or_a_long_tail_is_stored_as_valid_text()
+    {
+        SkipWithoutDatabase();
+        await DrainAsync();
+        var id = (await Store.EnqueueAsync("fail", "{}", ct: Ct))!.Value;
+        await Store.ClaimDueAsync("holder", TimeSpan.FromMinutes(1), 10, Ct);
+        var message = "bad\0byte " + new string('x', 1995) + "\uD83D\uDE00 tail";
+
+        Assert.True(await Store.FailAsync(id, "holder", 5, TimeSpan.FromMinutes(1), message, Ct));
+
+        var stored = (await Store.GetAsync(id, Ct))!.LastError!;
+        Assert.DoesNotContain('\0', stored);
+        Assert.True(stored.Length <= 2000);
+        Assert.False(char.IsHighSurrogate(stored[^1]));
+    }
 }
