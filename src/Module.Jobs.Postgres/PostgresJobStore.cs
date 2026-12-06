@@ -200,7 +200,7 @@ public sealed class PostgresJobStore(NpgsqlDataSource dataSource) : IJobStore, I
     public async Task<bool> FailAsync(
         long id, string owner, int maxAttempts, TimeSpan retryDelay, string errorMessage, CancellationToken ct = default)
     {
-        var message = errorMessage.Length > _maxErrorLength ? errorMessage[.._maxErrorLength] : errorMessage;
+        var message = BoundErrorText(errorMessage);
         await using var cmd = dataSource.CreateCommand(_failSql);
         cmd.Parameters.AddWithValue("id", id);
         cmd.Parameters.AddWithValue("owner", owner);
@@ -208,6 +208,18 @@ public sealed class PostgresJobStore(NpgsqlDataSource dataSource) : IJobStore, I
         cmd.Parameters.AddWithValue("delay_seconds", retryDelay.TotalSeconds);
         cmd.Parameters.AddWithValue("last_error", message);
         return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
+    }
+
+    // Postgres text cannot hold a NUL character, so one in a job's error would fail the whole failure record. The cut is
+    // moved back when it would split a surrogate pair, so the stored text stays valid UTF-16.
+    private static string BoundErrorText(string errorMessage)
+    {
+        var text = errorMessage.Replace("\0", string.Empty, StringComparison.Ordinal);
+        if (text.Length <= _maxErrorLength) return text;
+
+        var cut = _maxErrorLength;
+        if (char.IsHighSurrogate(text[cut - 1])) cut--;
+        return text[..cut];
     }
 
     /// <summary>Reads one job. Used by tests and by the status page later.</summary>
