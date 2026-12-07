@@ -14,7 +14,10 @@ public enum JobsPollerState
 
     /// <summary>No good poll has finished within three poll intervals, and none failed either: the loop is stuck or stopped.</summary>
     Stalled,
+
+    /// <summary>Polling normally, but at least one handler ran past its timeout and has not returned (it ignored cancellation).</summary>
+    Degraded,
 }
 
 /// <summary>A poller's health reading (<see cref="JobPoller.ReadHealth"/>). It carries no error text.</summary>
-public sealed record JobsPollerReading(JobsPollerState State, DateTimeOffset? LastGoodPollAt, int ConsecutiveFailures);
+public sealed record JobsPollerReading(JobsPollerState State, DateTimeOffset? LastGoodPollAt, int ConsecutiveFailures, int HungHandlers = 0);

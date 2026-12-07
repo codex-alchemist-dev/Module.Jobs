@@ -62,3 +62,11 @@ When the host stops after a job was claimed but before its handler started, the 
 handler is running keeps its lease. The interface member has a default (releases nothing), so existing stores still compile.
 
 Licence: AGPL-3.0-only. Copyright The Bazaar Authors.
+
+## Hung handlers and concurrency
+
+A handler may declare `IJobHandler.Timeout`; otherwise `JobPollerOptions.DefaultHandlerTimeout` (30 minutes, null for none)
+applies. When it passes, the poller cancels the handler's token, stops renewing the lease, records a failed attempt whose
+error starts with `timeout`, and moves on even if the handler ignores the token. `ReadHealth()` reports `Degraded` (with a
+`HungHandlers` count) while such a handler has not returned. `JobPollerOptions.MaxConcurrency` (default 1, today's
+one-at-a-time behaviour) runs that many jobs at once within a poll.
