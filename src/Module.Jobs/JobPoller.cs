@@ -12,6 +12,7 @@ public sealed class JobPoller
     private readonly TimeProvider _time;
     private readonly RecurringJobScheduler? _recurring;
     private readonly IJobClaimGate[] _gates;
+    private int _hungHandlers;
 
     public JobPoller(
         IJobStore store,
@@ -51,8 +52,9 @@ public sealed class JobPoller
     public string? LastPollError { get; private set; }
 
     /// <summary>
-    /// Runs one pass: fails exhausted leases, then claims and runs due jobs one at a time, up to <see cref="JobPollerOptions.BatchSize"/>.
-    /// Jobs run one after another, so each is claimed only when it can start: a lease never ticks away while earlier jobs run.
+    /// Runs one pass: fails exhausted leases, then claims and runs due jobs, up to <see cref="JobPollerOptions.BatchSize"/>, with at
+    /// most <see cref="JobPollerOptions.MaxConcurrency"/> running at once (default 1: one after another). Each job is claimed only
+    /// when a worker is free to start it, so a lease never ticks away while earlier jobs run.
     /// Returns the number claimed; when an <see cref="IJobClaimGate"/> denies, nothing is claimed and the result is zero.
     /// </summary>
     public async Task<int> PollOnceAsync(CancellationToken ct = default)
@@ -69,24 +71,45 @@ public sealed class JobPoller
 
         // A job that failed and is due again at once is left for the next poll, as when the whole batch was claimed up front.
         var ran = new List<long>();
-        while (ran.Count < Options.BatchSize)
+        var claimLock = new SemaphoreSlim(1, 1);
+        var workers = new Task[Options.MaxConcurrency];
+        for (var i = 0; i < workers.Length; i++)
+            workers[i] = WorkAsync(ran, claimLock, ct);
+        await Task.WhenAll(workers).ConfigureAwait(false);
+        return ran.Count;
+    }
+
+    private async Task WorkAsync(List<long> ran, SemaphoreSlim claimLock, CancellationToken ct)
+    {
+        while (true)
         {
-            var claimed = await _store.ClaimDueAsync(Owner, Options.LeaseDuration, 1, ran, ct).ConfigureAwait(false);
-            if (claimed.Count == 0)
-                break;
-            ran.Add(claimed[0].Id);
+            JobRecord job;
+            await claimLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                if (ran.Count >= Options.BatchSize)
+                    return;
+                var claimed = await _store.ClaimDueAsync(Owner, Options.LeaseDuration, 1, ran, ct).ConfigureAwait(false);
+                if (claimed.Count == 0)
+                    return;
+                job = claimed[0];
+                ran.Add(job.Id);
+            }
+            finally
+            {
+                claimLock.Release();
+            }
+
             if (ct.IsCancellationRequested)
             {
                 // The host stopped between the claim and the handler: give the job back rather than let it sit out its lease
                 // and lose an attempt. A job whose handler is running keeps its lease, as a handler stopped mid-way may be half done.
-                await ReleaseUnstartedAsync(claimed[0].Id).ConfigureAwait(false);
+                await ReleaseUnstartedAsync(job.Id).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
             }
 
-            await RunOneAsync(claimed[0], ct).ConfigureAwait(false);
+            await RunOneAsync(job, ct).ConfigureAwait(false);
         }
-
-        return ran.Count;
     }
 
     /// <summary>
@@ -141,7 +164,10 @@ public sealed class JobPoller
         else
             state = now - last > Options.PollInterval * 3 ? JobsPollerState.Stalled : JobsPollerState.Polling;
 
-        return new JobsPollerReading(state, LastGoodPollAt, ConsecutivePollFailures);
+        var hung = Volatile.Read(ref _hungHandlers);
+        if (state == JobsPollerState.Polling && hung > 0)
+            state = JobsPollerState.Degraded;
+        return new JobsPollerReading(state, LastGoodPollAt, ConsecutivePollFailures, hung);
     }
 
     private async Task ReleaseUnstartedAsync(long id)
@@ -171,9 +197,23 @@ public sealed class JobPoller
         using var handlerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var renewStop = new CancellationTokenSource();
         var renewal = RenewLeaseAsync(job.Id, handlerCts, renewStop.Token);
+        var timeout = handler.Timeout ?? Options.DefaultHandlerTimeout;
         try
         {
-            await handler.HandleAsync(job, handlerCts.Token).ConfigureAwait(false);
+            var run = handler.HandleAsync(job, handlerCts.Token);
+            if (timeout is { } limit && !await FinishesWithinAsync(run, limit, ct).ConfigureAwait(false))
+            {
+                // Over time: cancel the handler, stop renewing so the lease can lapse, and move on even if it ignores the token.
+                await handlerCts.CancelAsync().ConfigureAwait(false);
+                await StopRenewalAsync(renewal, renewStop).ConfigureAwait(false);
+                Interlocked.Increment(ref _hungHandlers);
+                _ = run.ContinueWith(_ => Interlocked.Decrement(ref _hungHandlers), CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                await FailAsync(job, $"timeout: handler for kind '{job.Kind}' ran longer than {limit}", ct).ConfigureAwait(false);
+                return;
+            }
+
+            await run.ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -191,6 +231,22 @@ public sealed class JobPoller
 
         // A false return means the lease was lost while the handler ran; the job is then claimable again and will be retried.
         await _store.CompleteAsync(job.Id, Owner, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>True when the task ended (any way) within the limit; false when the limit passed first. Host stop throws.</summary>
+    private async Task<bool> FinishesWithinAsync(Task run, TimeSpan limit, CancellationToken ct)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var delay = Task.Delay(limit, _time, stop.Token);
+        var first = await Task.WhenAny(run, delay).ConfigureAwait(false);
+        if (first == run)
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+            return true;
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return false;
     }
 
     private static async Task StopRenewalAsync(Task renewal, CancellationTokenSource renewStop)

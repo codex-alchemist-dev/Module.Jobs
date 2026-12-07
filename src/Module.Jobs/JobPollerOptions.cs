@@ -21,6 +21,12 @@ public sealed record JobPollerOptions
     /// <summary>Upper bound on the retry delay.</summary>
     public TimeSpan RetryMaxDelay { get; init; } = TimeSpan.FromHours(1);
 
+    /// <summary>Jobs run at the same time in one poller. 1 (the default) runs them one after another.</summary>
+    public int MaxConcurrency { get; init; } = 1;
+
+    /// <summary>Longest a handler may run when it declares no <see cref="IJobHandler.Timeout"/>. Null means no limit.</summary>
+    public TimeSpan? DefaultHandlerTimeout { get; init; } = TimeSpan.FromMinutes(30);
+
     /// <summary>Throws when a value is out of range. Called by <see cref="JobPoller"/> on construction.</summary>
     public void Validate()
     {
@@ -30,6 +36,10 @@ public sealed record JobPollerOptions
             throw new ArgumentOutOfRangeException(nameof(LeaseDuration), LeaseDuration, "Lease duration must be positive.");
         if (BatchSize < 1)
             throw new ArgumentOutOfRangeException(nameof(BatchSize), BatchSize, "Batch size must be at least 1.");
+        if (MaxConcurrency < 1)
+            throw new ArgumentOutOfRangeException(nameof(MaxConcurrency), MaxConcurrency, "Max concurrency must be at least 1.");
+        if (DefaultHandlerTimeout is { } t && t <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(DefaultHandlerTimeout), t, "Handler timeout must be positive.");
         if (MaxAttempts < 1)
             throw new ArgumentOutOfRangeException(nameof(MaxAttempts), MaxAttempts, "Max attempts must be at least 1.");
         if (RetryBaseDelay < TimeSpan.Zero)
