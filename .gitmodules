@@ -1,0 +1,3 @@
+[submodule "external/Module.Testing"]
+	path = external/Module.Testing
+	url = https://github.com/codex-alchemist-dev/module.testing

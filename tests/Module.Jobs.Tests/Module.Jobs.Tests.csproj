@@ -15,5 +15,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Module.Jobs\Module.Jobs.csproj" />
     <ProjectReference Include="..\..\src\Module.Jobs.DependencyInjection\Module.Jobs.DependencyInjection.csproj" />
+      <ProjectReference Include="..\..\external\Module.Testing\src\Cdax.Testing.ModuleContracts\Cdax.Testing.ModuleContracts.csproj" />
   </ItemGroup>
 </Project>
