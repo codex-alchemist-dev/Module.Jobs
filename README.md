@@ -54,6 +54,10 @@ var plan = RecurringJobPlan.Plan(nightly, DateTimeOffset.UtcNow);
 // plan.DedupeKey is the same for every host that polls in the same bucket.
 ```
 
+The poller plans recurring buckets from the store's own clock (`IJobStore.DatabaseNowAsync`, the database `now()` in the Postgres store), so a skewed host clock cannot postpone or replay them. A store that returns null falls back to the poller's `TimeProvider`.
+
+A failure's error text is stored cut to 2000 characters without splitting a surrogate pair, with NUL and unpaired surrogates shown as U+FFFD, so a hostile exception message cannot make the failure report itself fail.
+
 Job states: a claimed job holds a lease and counts one attempt. `FailAsync` re-queues it after `retryDelay` until
 `maxAttempts`, then fails it for good. `FailExhaustedAsync` fails jobs whose leases expired after their last attempt.
 

@@ -31,6 +31,13 @@ public interface IJobStore
     /// </summary>
     Task<int> ReleaseUnstartedAsync(string owner, IReadOnlyCollection<long> ids, CancellationToken ct = default) => Task.FromResult(0);
 
+    /// <summary>
+    /// The store's own clock, which the poller uses to plan recurring-job buckets so a host clock that is ahead, behind or stepped
+    /// cannot postpone or replay them. Null means the store has no clock of its own and the poller uses its time provider; the
+    /// default is null, so a store written before this member existed keeps its old behaviour.
+    /// </summary>
+    Task<DateTimeOffset?> DatabaseNowAsync(CancellationToken ct = default) => Task.FromResult<DateTimeOffset?>(null);
+
     /// <summary>Reads one job, or null when it does not exist.</summary>
     Task<JobState?> GetAsync(long id, CancellationToken ct = default);
 }
