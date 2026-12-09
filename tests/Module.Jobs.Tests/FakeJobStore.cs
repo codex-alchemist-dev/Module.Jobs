@@ -93,6 +93,11 @@ public sealed class FakeJobStore : IJobStore
         return Task.FromResult(n);
     }
 
+    /// <summary>The store's own clock; null (the default) means the poller falls back to its time provider.</summary>
+    public DateTimeOffset? StoreNow { get; set; }
+
+    public Task<DateTimeOffset?> DatabaseNowAsync(CancellationToken ct = default) => Task.FromResult(StoreNow);
+
     public Task<JobState?> GetAsync(long id, CancellationToken ct = default) =>
         Task.FromResult(_rows.TryGetValue(id, out var r)
             ? new JobState(r.State, r.Attempts, r.LeaseOwner, r.LastError, r.RunAt)

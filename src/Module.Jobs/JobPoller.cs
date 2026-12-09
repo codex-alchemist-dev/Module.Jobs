@@ -60,7 +60,8 @@ public sealed class JobPoller
     public async Task<int> PollOnceAsync(CancellationToken ct = default)
     {
         if (_recurring is not null)
-            await _recurring.EnqueueDueAsync(_time.GetUtcNow(), ct).ConfigureAwait(false);
+            await _recurring.EnqueueDueAsync(
+                await _store.DatabaseNowAsync(ct).ConfigureAwait(false) ?? _time.GetUtcNow(), ct).ConfigureAwait(false);
 
         await _store.FailExhaustedAsync(Options.MaxAttempts, ct).ConfigureAwait(false);
         foreach (var gate in _gates)
